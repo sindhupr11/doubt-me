@@ -1,39 +1,99 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Head from "next/head";
+import DoubtCard from "@/components/doubtCard";
 import DoubtForm from "@/components/doubtForm";
-import DoubtList from "@/components/doubtList";
+import { request } from "@/utils/client";
+
+const POLL_MS = 4000;
+
+const VIEWS = {
+  Newest: (doubts) => doubts,
+  "Most shared": (doubts) => [...doubts].sort((a, b) => b.votes - a.votes),
+  Unanswered: (doubts) => doubts.filter((doubt) => doubt.answers.length === 0),
+};
 
 function Home() {
-  const [doubts, setDoubts] = useState([]);
+  const [board, setBoard] = useState(null);
+  const [offline, setOffline] = useState(false);
+  const [view, setView] = useState("Newest");
+  const latest = useRef(0);
 
-  const fetchDoubts = async () => {
+  const refresh = useCallback(async () => {
+    const ticket = ++latest.current;
     try {
-      const response = await fetch("/api/doubts");
-      const data = await response.json();
-      setDoubts(data);
-    } catch (error) {
-      console.error("Error fetching doubts:", error);
+      const data = await request("/api/doubts");
+      if (ticket !== latest.current) return; // a newer refresh has started
+      setBoard(data);
+      setOffline(false);
+    } catch {
+      if (ticket === latest.current) setOffline(true);
     }
-  };
-
-  useEffect(() => {
-    fetchDoubts();
   }, []);
 
+  useEffect(() => {
+    let timer;
+    let stopped = false;
+    const poll = async () => {
+      if (!document.hidden) await refresh();
+      if (!stopped) timer = setTimeout(poll, POLL_MS);
+    };
+    poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [refresh]);
+
+  const doubts = board ? VIEWS[view](board.doubts) : [];
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100">
-      <main className="container max-w-4xl mx-auto px-4 pt-8 pb-24 relative min-h-screen">
-        <h1 className="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-blue-400 mb-8 text-center">
-          Doubt Portal
-        </h1>
-        <div className="bg-white rounded-xl shadow-xl p-6 backdrop-blur-lg bg-opacity-90">
-          <DoubtList doubts={doubts} />
+    <div className="min-h-screen bg-board">
+      <Head>
+        <title>Doubt Me</title>
+        <meta name="description" content="Ask anonymously or with your name, and answer each other." />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+      </Head>
+      <main className="mx-auto max-w-3xl space-y-8 px-4 py-8">
+        <header className="text-paper">
+          <h1 className="font-chalk text-5xl">Doubt Me</h1>
+          <p className="mt-1">Ask anonymously or with your name. Answer someone else&apos;s if you can.</p>
+        </header>
+
+        <div className="space-y-5">
+          <DoubtForm onDoubtSubmitted={refresh} />
+
+          <div role="group" aria-label="Show doubts" className="flex flex-wrap gap-2">
+            {Object.keys(VIEWS).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={view === name}
+                onClick={() => setView(name)}
+                className={`btn ${view === name ? "bg-chalk text-ink" : "text-paper hover:bg-white/10"}`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+
+          {offline && (
+            <p role="alert" className="text-chalk">
+              Can&apos;t reach the board. Retrying every few seconds.
+            </p>
+          )}
+          {!board && !offline && <p className="text-paper">Loading doubts…</p>}
+          {board && doubts.length === 0 && (
+            <p className="text-paper">
+              {board.doubts.length === 0
+                ? "No doubts yet. Yours can be the first."
+                : "Every doubt has an answer."}
+            </p>
+          )}
+          {doubts.map((doubt) => (
+            <DoubtCard key={doubt.id} doubt={doubt} nickname={board.nickname} onChange={refresh} />
+          ))}
         </div>
       </main>
-      <div className="fixed bottom-0 left-0 right-0 bg-white shadow-2xl border-t border-gray-100 backdrop-blur-lg bg-opacity-90">
-        <div className="container max-w-4xl mx-auto px-4 py-4">
-          <DoubtForm onDoubtSubmitted={fetchDoubts} />
-        </div>
-      </div>
     </div>
   );
 }

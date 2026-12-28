@@ -2,11 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
-textarea {
-  resize: vertical;
+html {
+  background: #24382f;
 }
 
-img {
-  max-width: 100%;
-  height: auto;
+:focus-visible {
+  outline: 3px solid #f3d36b;
+  outline-offset: 2px;
+}
+
+/* An index card: red header rule, square corners */
+.card {
+  @apply bg-paper text-ink rounded-sm border-t-[6px] border-t-margin;
+}
+
+.field {
+  @apply w-full rounded-sm border border-ink/30 bg-white px-3 py-2 text-ink placeholder:text-ink/60;
+}
+
+.btn {
+  @apply inline-flex min-h-[40px] items-center rounded-sm px-4 font-semibold disabled:cursor-not-allowed disabled:opacity-50;
 }
